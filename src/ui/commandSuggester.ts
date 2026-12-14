@@ -15,8 +15,9 @@ export default class CommandSuggester extends FuzzySuggestModal<Command> {
 	}
 
 	getItems(): Command[] {
+		// Not listCommands(): it drops commands whose checkCallback fails in the current context (#15).
 		//@ts-ignore
-		return this.app.commands.listCommands();
+		return Object.values(this.app.commands.commands);
 	}
 
 	getItemText(item: Command): string {

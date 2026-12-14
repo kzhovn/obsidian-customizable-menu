@@ -1,4 +1,4 @@
-import { Command, Plugin, MenuItem } from 'obsidian';
+import { Command, Plugin, Menu } from 'obsidian';
 import CustomMenuSettingsTab, { CustomMenuSettings, DEFAULT_SETTINGS } from './ui/settingsTab';
 import { around } from 'monkey-around';
 
@@ -15,21 +15,13 @@ export default class CustomMenuPlugin extends Plugin {
 			this.addMenuItem(command);
 		});
 
-		/* moneky-around doesn't know about my this.settings, need to set it here */
-		let hideTitles = this.settings.hideTitles
-
-		/* Hide menu items */
-		/* https://github.com/Panossa/mindful-obsidian/blob/master/main.ts */
-		this.register(around(MenuItem.prototype, {
-			setTitle(old) {
-				return function (title: string | DocumentFragment) {
-					this.dom.dataset.stylizerTitle = String(title);
-
-					if (hideTitles.includes(String(title))) {
-						this.dom.addClass('custom-menu-hide-item');
-					}
-
-					return old.call(this, title);
+		// Filter items before Obsidian renders: native menus are built from menu.items, not the DOM, so CSS can't hide them.
+		const settings = () => this.settings;
+		this.register(around(Menu.prototype, {
+			showAtPosition(old) {
+				return function (...args: Parameters<Menu["showAtPosition"]>) {
+					hideItems(this, settings().hideTitles);
+					return old.apply(this, args);
 				};
 			}
 		}));
@@ -67,4 +59,13 @@ export default class CustomMenuPlugin extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 	}
+}
+
+// items, titleEl and submenu are private Obsidian API (Obsidian's own native-menu code reads them the same way).
+function hideItems(menu: any, hidden: string[]) {
+	menu.items = menu.items.filter((item: any) => {
+		if (item.submenu) hideItems(item.submenu, hidden);
+		const title = item.titleEl?.getText();
+		return !(title && hidden.includes(title));
+	});
 }

@@ -40,7 +40,7 @@ export default class CustomMenuSettingsTab extends PluginSettingTab {
 
         this.plugin.settings.menuCommands.forEach(command => {
             const iconDiv = createDiv({ cls: "custom-menu-settings-icon" });
-            setIcon(iconDiv, command.icon, 20);
+            setIcon(iconDiv, command.icon);
             const setting = new Setting(containerEl)
                 .setName(command.name)
                 .addExtraButton(button => {
@@ -69,10 +69,10 @@ export default class CustomMenuSettingsTab extends PluginSettingTab {
 
         // https://github.com/ozntel/file-explorer-note-count/blob/main/src/settings.ts#L117=
         new Setting(containerEl)
-            .setDesc("Enter the names of the commands as a comma-separated list. Commands are case-sensitive. You will need to restart Obsidian for the changes to take effect.")
+            .setDesc("Enter the names of the commands as a comma-separated list. Commands are case-sensitive.")
             .addTextArea(text => {
                 const onChange = async (value: string) => {
-                    const list = value.split(',').map((v) => v.trim());
+                    const list = value.split(',').map((v) => v.trim()).filter(Boolean);
                     this.plugin.settings.hideTitles = list;
                     await this.plugin.saveSettings();
                 };

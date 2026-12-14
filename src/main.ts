@@ -1,4 +1,4 @@
-import { Command, Plugin, MenuItem } from 'obsidian';
+import { Command, Plugin, Menu } from 'obsidian';
 import CustomMenuSettingsTab, { CustomMenuSettings, DEFAULT_SETTINGS } from './ui/settingsTab';
 import { around } from 'monkey-around';
 
@@ -15,24 +15,14 @@ export default class CustomMenuPlugin extends Plugin {
 			this.addMenuItem(command);
 		});
 
-		/* moneky-around doesn't know about my this.settings, need to set it here */
-		let hideTitles = this.settings.hideTitles
-
-		/* Hide menu items */
-		/* https://github.com/Panossa/mindful-obsidian/blob/master/main.ts */
-		this.register(around(MenuItem.prototype, {
-			setTitle(old) {
-				return function (title: string | DocumentFragment) {
-					this.dom.dataset.stylizerTitle = String(title);
-
-					if (hideTitles.includes(String(title))) {
-						this.dom.addClass('custom-menu-hide-item');
-					}
-
-					return old.call(this, title);
-				};
-			}
-		}));
+		// Filter items before Obsidian renders: native menus are built from menu.items, not the DOM, so CSS can't hide them.
+		// showAtMouseEvent too, in case older versions don't route it through showAtPosition; filtering twice is harmless.
+		const settings = () => this.settings;
+		const hideFirst = (old: (...args: any[]) => Menu) => function (this: Menu, ...args: any[]) {
+			hideItems(this, settings().hideTitles);
+			return old.apply(this, args);
+		};
+		this.register(around(Menu.prototype, { showAtPosition: hideFirst, showAtMouseEvent: hideFirst }));
 	}
 
 	//add command to right-click menu
@@ -67,4 +57,30 @@ export default class CustomMenuPlugin extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 	}
+}
+
+// items, titleEl, submenu and dom are private Obsidian API (Obsidian's own native-menu code reads them the same way).
+// Removed items are also detached, for older versions that attach each item's DOM in addItem rather than on show.
+function hideItems(menu: any, hidden: string[]) {
+	const isSeparator = (item: any) => !item.titleEl;
+	const kept: any[] = [];
+	for (const item of menu.items) {
+		let hide = false;
+		if (!isSeparator(item)) {
+			const sub = item.submenu;
+			if (sub?.items.length) {
+				hideItems(sub, hidden);
+				hide = !sub.items.length;
+			}
+			const title = item.titleEl.getText();
+			hide ||= !!title && hidden.includes(title);
+		} else {
+			// Hiding can leave leading or doubled separators.
+			hide = !kept.length || isSeparator(kept[kept.length - 1]);
+		}
+		if (hide) item.dom?.detach();
+		else kept.push(item);
+	}
+	while (kept.length && isSeparator(kept[kept.length - 1])) kept.pop().dom?.detach();
+	menu.items = kept;
 }

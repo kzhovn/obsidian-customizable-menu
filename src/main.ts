@@ -16,15 +16,13 @@ export default class CustomMenuPlugin extends Plugin {
 		});
 
 		// Filter items before Obsidian renders: native menus are built from menu.items, not the DOM, so CSS can't hide them.
+		// showAtMouseEvent too, in case older versions don't route it through showAtPosition; filtering twice is harmless.
 		const settings = () => this.settings;
-		this.register(around(Menu.prototype, {
-			showAtPosition(old) {
-				return function (...args: Parameters<Menu["showAtPosition"]>) {
-					hideItems(this, settings().hideTitles);
-					return old.apply(this, args);
-				};
-			}
-		}));
+		const hideFirst = (old: (...args: any[]) => Menu) => function (this: Menu, ...args: any[]) {
+			hideItems(this, settings().hideTitles);
+			return old.apply(this, args);
+		};
+		this.register(around(Menu.prototype, { showAtPosition: hideFirst, showAtMouseEvent: hideFirst }));
 	}
 
 	//add command to right-click menu
@@ -61,11 +59,28 @@ export default class CustomMenuPlugin extends Plugin {
 	}
 }
 
-// items, titleEl and submenu are private Obsidian API (Obsidian's own native-menu code reads them the same way).
+// items, titleEl, submenu and dom are private Obsidian API (Obsidian's own native-menu code reads them the same way).
+// Removed items are also detached, for older versions that attach each item's DOM in addItem rather than on show.
 function hideItems(menu: any, hidden: string[]) {
-	menu.items = menu.items.filter((item: any) => {
-		if (item.submenu) hideItems(item.submenu, hidden);
-		const title = item.titleEl?.getText();
-		return !(title && hidden.includes(title));
-	});
+	const isSeparator = (item: any) => !item.titleEl;
+	const kept: any[] = [];
+	for (const item of menu.items) {
+		let hide = false;
+		if (!isSeparator(item)) {
+			const sub = item.submenu;
+			if (sub?.items.length) {
+				hideItems(sub, hidden);
+				hide = !sub.items.length;
+			}
+			const title = item.titleEl.getText();
+			hide ||= !!title && hidden.includes(title);
+		} else {
+			// Hiding can leave leading or doubled separators.
+			hide = !kept.length || isSeparator(kept[kept.length - 1]);
+		}
+		if (hide) item.dom?.detach();
+		else kept.push(item);
+	}
+	while (kept.length && isSeparator(kept[kept.length - 1])) kept.pop().dom?.detach();
+	menu.items = kept;
 }

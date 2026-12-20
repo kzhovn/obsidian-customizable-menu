@@ -9,11 +9,61 @@
 }
 
 .custom-menu-settings-icon {
+    display: flex;
+    align-items: center;
     height: 20px;
     margin-right: 0.5rem;
-    transform: translateY(2px);
 }
 
 .custom-menu-flex {
     display: flex;
+    align-items: center;
+}
+
+/* Keep the row, drag handle and controls on the same vertical center */
+.custom-menu-draggable {
+    align-items: center;
+}
+
+.custom-menu-draggable .setting-item-info {
+    align-self: center;
+}
+
+.custom-menu-draggable > .custom-menu-drag-handle {
+    margin-inline-end: var(--size-4-1);
+}
+
+/* Drag handle for reordering commands */
+.custom-menu-drag-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    color: var(--text-muted);
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.custom-menu-drag-handle .svg-icon {
+    margin-right: 0;
+}
+
+.custom-menu-drag-handle:hover {
+    color: var(--text-normal);
+}
+
+.custom-menu-drag-handle:active {
+    cursor: grabbing;
+}
+
+.custom-menu-dragging {
+    opacity: 0.5;
+}
+
+.custom-menu-drop-before {
+    box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.custom-menu-drop-after {
+    box-shadow: inset 0 -2px 0 var(--interactive-accent);
 }

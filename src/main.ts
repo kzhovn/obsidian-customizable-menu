@@ -1,9 +1,10 @@
-import { Command, Plugin, Menu } from 'obsidian';
+import { Command, Plugin, Menu, EventRef } from 'obsidian';
 import CustomMenuSettingsTab, { CustomMenuSettings, DEFAULT_SETTINGS } from './ui/settingsTab';
 import { around } from 'monkey-around';
 
 export default class CustomMenuPlugin extends Plugin {
 	settings: CustomMenuSettings;
+	menuEventRefs: EventRef[] = [];
 
 	async onload() {
 		console.log('Loading customizable menu');
@@ -11,6 +12,10 @@ export default class CustomMenuPlugin extends Plugin {
 		await this.loadSettings();
 		this.addSettingTab(new CustomMenuSettingsTab(this.app, this));
 
+		this.register(() => {
+			this.menuEventRefs.forEach(ref => this.app.workspace.offref(ref));
+			this.menuEventRefs = [];
+		});
 		this.settings.menuCommands.forEach(command => {
 			this.addMenuItem(command);
 		});
@@ -27,18 +32,24 @@ export default class CustomMenuPlugin extends Plugin {
 
 	//add command to right-click menu
 	addMenuItem(command: Command) {
-		this.registerEvent(
-			this.app.workspace.on("editor-menu", (menu) => {
-				menu.addItem((item) => {
-					item.setTitle(command.name)
-					.setIcon(command.icon)
-					.onClick(() => {
-						//@ts-ignore
-						this.app.commands.executeCommandById(command.id);
-					});
+		const ref = this.app.workspace.on("editor-menu", (menu) => {
+			menu.addItem((item) => {
+				item.setTitle(command.name)
+				.setIcon(command.icon)
+				.onClick(() => {
+					//@ts-ignore
+					this.app.commands.executeCommandById(command.id);
 				});
-			})
-		);
+			});
+		});
+		this.menuEventRefs.push(ref);
+	}
+
+	//re-register menu items so a changed order in settings takes effect without restarting
+	refreshMenuItems() {
+		this.menuEventRefs.forEach(ref => this.app.workspace.offref(ref));
+		this.menuEventRefs = [];
+		this.settings.menuCommands.forEach(command => this.addMenuItem(command));
 	}
 
 	//add command to the list of commands to be added to right-click menu (persistent, saved in settings)
